@@ -222,6 +222,24 @@ impl ExecutionPlan for DistributedExec {
         }
 
         let PreparedPlan { plan, join_set } = self.prepare_plan(&context)?;
+
+        if let Ok(path) = std::env::var("DISTRIBUTED_DEBUG_FILE") {
+            use datafusion::physical_plan::displayable;
+            use std::io::Write;
+            let plan_str = format!("{}", displayable(plan.as_ref()).indent(true));
+            let content = format!(
+                "=== Coordinator executing plan (after prepare_plan, network boundaries detached) ===\n{}\n",
+                plan_str
+            );
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = f.write_all(content.as_bytes());
+            }
+        }
+
         {
             let mut guard = self
                 .prepared_plan

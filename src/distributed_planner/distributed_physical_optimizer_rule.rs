@@ -5,12 +5,13 @@ use crate::distributed_planner::plan_annotator::{
 };
 use crate::{
     DistributedConfig, DistributedExec, NetworkBroadcastExec, NetworkCoalesceExec,
-    NetworkShuffleExec, TaskEstimator,
+    NetworkShuffleExec, TaskEstimator, display_plan_ascii,
 };
 use datafusion::config::ConfigOptions;
 use datafusion::error::DataFusionError;
 use datafusion::physical_optimizer::PhysicalOptimizerRule;
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
+use datafusion::physical_plan::displayable;
 use datafusion::physical_plan::{ExecutionPlan, ExecutionPlanProperties};
 use std::fmt::Debug;
 use std::ops::AddAssign;
@@ -49,21 +50,53 @@ impl PhysicalOptimizerRule for DistributedPhysicalOptimizerRule {
             return Ok(original);
         }
 
+        let debug_file = std::env::var("DISTRIBUTED_DEBUG_FILE").ok();
+
         let mut plan = Arc::clone(&original);
         if original.output_partitioning().partition_count() > 1 {
             plan = Arc::new(CoalescePartitionsExec::new(plan))
         }
 
+        if let Some(ref path) = debug_file {
+            append_debug(path, "=== Step 0: Original Physical Plan ===\n");
+            append_debug(path, &format!("{}\n", displayable(plan.as_ref()).indent(true)));
+        }
+
         plan = insert_broadcast_execs(plan, cfg)?;
 
+        if let Some(ref path) = debug_file {
+            append_debug(path, "=== Step 1: After insert_broadcast_execs ===\n");
+            append_debug(path, &format!("{}\n", displayable(plan.as_ref()).indent(true)));
+        }
+
         let annotated = annotate_plan(plan, cfg)?;
+
+        if let Some(ref path) = debug_file {
+            append_debug(path, "=== Step 2: After annotate_plan ===\n");
+            append_debug(path, &format!("{:?}\n\n", annotated));
+        }
 
         let mut stage_id = 1;
         let distributed = distribute_plan(annotated, cfg, Uuid::new_v4(), &mut stage_id)?;
         if stage_id == 1 {
             return Ok(original);
         }
+
+        if let Some(ref path) = debug_file {
+            append_debug(path, "=== Step 3: After distribute_plan ===\n");
+            append_debug(path, &format!("{}\n", display_plan_ascii(&*distributed, false)));
+        }
+
         let distributed = batch_coalescing_below_network_boundaries(distributed, cfg)?;
+
+        if let Some(ref path) = debug_file {
+            append_debug(path, "=== Step 4: After batch_coalescing_below_network_boundaries ===\n");
+            append_debug(path, &format!("{}\n", display_plan_ascii(&*distributed, false)));
+        }
+
+        if let Some(ref path) = debug_file {
+            append_debug(path, "=== Step 5: Final DistributedExec wrapped ===\n\n");
+        }
 
         Ok(Arc::new(DistributedExec::new(distributed)))
     }
@@ -74,6 +107,17 @@ impl PhysicalOptimizerRule for DistributedPhysicalOptimizerRule {
 
     fn schema_check(&self) -> bool {
         true
+    }
+}
+
+fn append_debug(path: &str, content: &str) {
+    use std::io::Write;
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = f.write_all(content.as_bytes());
     }
 }
 

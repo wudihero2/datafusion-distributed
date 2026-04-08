@@ -1,0 +1,174 @@
+=== Step 0: Original Physical Plan ===
+ProjectionExec: expr=[count(*)@0 as count(*), RainToday@1 as RainToday]
+  SortPreservingMergeExec: [count(Int64(1))@2 ASC NULLS LAST]
+    SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+      ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+        AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+          RepartitionExec: partitioning=Hash([RainToday@0], 12), input_partitions=3
+            AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+              DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Step 1: After insert_broadcast_execs ===
+ProjectionExec: expr=[count(*)@0 as count(*), RainToday@1 as RainToday]
+  SortPreservingMergeExec: [count(Int64(1))@2 ASC NULLS LAST]
+    SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+      ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+        AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+          RepartitionExec: partitioning=Hash([RainToday@0], 12), input_partitions=3
+            AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+              DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Step 2: After annotate_plan ===
+ProjectionExec: task_count=Maximum(1)
+  SortPreservingMergeExec: task_count=Maximum(1)
+    [NetworkBoundary] Coalesce: task_count=Maximum(1)
+      SortExec: task_count=Desired(3)
+        ProjectionExec: task_count=Desired(3)
+          AggregateExec: task_count=Desired(3)
+            [NetworkBoundary] Shuffle: task_count=Desired(3)
+              RepartitionExec: task_count=Desired(3)
+                AggregateExec: task_count=Desired(3)
+                  DataSourceExec: task_count=Desired(3)
+
+
+=== Step 3: After distribute_plan ===
+ProjectionExec: expr=[count(*)@0 as count(*), RainToday@1 as RainToday]
+  SortPreservingMergeExec: [count(Int64(1))@2 ASC NULLS LAST]
+    [Stage 2] => NetworkCoalesceExec: output_partitions=36, input_tasks=3
+      SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+        ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+          AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+            [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+              RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+                AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+                  PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+                    DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Step 4: After batch_coalescing_below_network_boundaries ===
+ProjectionExec: expr=[count(*)@0 as count(*), RainToday@1 as RainToday]
+  SortPreservingMergeExec: [count(Int64(1))@2 ASC NULLS LAST]
+    [Stage 2] => NetworkCoalesceExec: output_partitions=36, input_tasks=3
+      SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+        ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+          AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+            [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+              RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+                AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+                  PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+                    DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Step 5: Final DistributedExec wrapped ===
+
+=== Coordinator executing plan (after prepare_plan, network boundaries detached) ===
+ProjectionExec: expr=[count(*)@0 as count(*), RainToday@1 as RainToday]
+  SortPreservingMergeExec: [count(Int64(1))@2 ASC NULLS LAST]
+    [Stage 2] => NetworkCoalesceExec: output_partitions=36, input_tasks=3
+
+=== Worker received plan (task=0, task_count=3) ===
+SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+  ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+    AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+      [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+
+=== Worker received plan (task=2, task_count=3) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=0, target_partition_start=0, target_partition_end=12) ===
+SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+  ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+    AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+      [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+
+=== Worker exe plan (task=2, target_partition_start=0, target_partition_end=12) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker received plan (task=1, task_count=3) ===
+SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+  ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+    AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+      [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+
+=== Worker received plan (task=2, task_count=3) ===
+SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+  ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+    AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+      [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+
+=== Worker exe plan (task=1, target_partition_start=0, target_partition_end=12) ===
+SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+  ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+    AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+      [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+
+=== Worker received plan (task=0, task_count=3) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=2, target_partition_start=0, target_partition_end=12) ===
+SortExec: expr=[count(*)@0 ASC NULLS LAST], preserve_partitioning=[true]
+  ProjectionExec: expr=[count(Int64(1))@1 as count(*), RainToday@0 as RainToday, count(Int64(1))@1 as count(Int64(1))]
+    AggregateExec: mode=FinalPartitioned, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+      [Stage 1] => NetworkShuffleExec: output_partitions=12, input_tasks=3
+
+=== Worker exe plan (task=0, target_partition_start=0, target_partition_end=12) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker received plan (task=1, task_count=3) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=1, target_partition_start=0, target_partition_end=12) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=1, target_partition_start=24, target_partition_end=36) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=0, target_partition_start=24, target_partition_end=36) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=0, target_partition_start=12, target_partition_end=24) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=1, target_partition_start=12, target_partition_end=24) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=2, target_partition_start=24, target_partition_end=36) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+
+=== Worker exe plan (task=2, target_partition_start=12, target_partition_end=24) ===
+RepartitionExec: partitioning=Hash([RainToday@0], 36), input_partitions=1
+  AggregateExec: mode=Partial, gby=[RainToday@0 as RainToday], aggr=[count(Int64(1))]
+    PartitionIsolatorExec: t0:[p0,__,__] t1:[__,p0,__] t2:[__,__,p0] 
+      DataSourceExec: file_groups={3 groups: [[Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000000.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000001.parquet], [Users/stanhsu/projects/datafusion-distributed/testdata/weather/result-000002.parquet]]}, projection=[RainToday], file_type=parquet
+

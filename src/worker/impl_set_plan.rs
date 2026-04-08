@@ -84,6 +84,23 @@ impl Worker {
                 plan = hook(plan)
             }
 
+            if let Ok(path) = std::env::var("DISTRIBUTED_DEBUG_FILE") {
+                use datafusion::physical_plan::displayable;
+                use std::io::Write;
+                let plan_str = format!("{}", displayable(plan.as_ref()).indent(true));
+                let content = format!(
+                    "=== Worker received plan (task={}, task_count={}) ===\n{}\n",
+                    key.task_number, request.task_count, plan_str
+                );
+                if let Ok(mut f) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&path)
+                {
+                    let _ = f.write_all(content.as_bytes());
+                }
+            }
+
             // Initialize partition count to the number of partitions in the stage
             let total_partitions = plan.properties().partitioning.partition_count();
             Ok::<_, DataFusionError>(TaskData {

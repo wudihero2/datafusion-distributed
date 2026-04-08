@@ -54,6 +54,24 @@ impl Worker {
             .map_err(datafusion_error_to_tonic_status)?;
 
         let plan = task_data.plan;
+
+        if let Ok(path) = std::env::var("DISTRIBUTED_DEBUG_FILE") {
+            use datafusion::physical_plan::displayable;
+            use std::io::Write;
+            let plan_str = format!("{}", displayable(plan.as_ref()).indent(true));
+            let content = format!(
+                "=== Worker exe plan (task={}, target_partition_start={}, target_partition_end={}) ===\n{}\n",
+                key.task_number, body.target_partition_start, body.target_partition_end, plan_str
+            );
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = f.write_all(content.as_bytes());
+            }
+        }
+
         let task_ctx = task_data.task_ctx;
         let d_cfg = DistributedConfig::from_config_options(task_ctx.session_config().options())
             .map_err(datafusion_error_to_tonic_status)?;
